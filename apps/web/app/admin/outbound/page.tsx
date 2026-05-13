@@ -20,12 +20,22 @@ const JOB_TYPE_LABEL: Record<string, string> = {
   SURVEY: "Encuesta",
 };
 
-const STATUS_COLOR: Record<string, string> = {
-  PENDING: "text-yellow-400",
-  RINGING: "text-blue-400",
-  COMPLETED: "text-green-400",
-  MISSED: "text-red-400",
+const STATUS_BADGE: Record<string, string> = {
+  PENDING: "bg-amber-900/30 text-amber-300 border-amber-700/40",
+  RINGING: "bg-blue-900/30 text-blue-300 border-blue-700/40 animate-pulse",
+  COMPLETED: "bg-emerald-900/30 text-emerald-300 border-emerald-700/40",
+  MISSED: "bg-red-900/30 text-red-300 border-red-700/40",
 };
+
+const DownloadIcon = ({ className }: { className?: string }) => (
+  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
+    <polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" />
+  </svg>
+);
+
+const inputClass = "w-full bg-slate-800 border border-slate-700/60 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50";
+const labelClass = "block text-xs font-medium text-slate-400 mb-1.5";
 
 export default function OutboundPage() {
   const [jobs, setJobs] = useState<OutboundJob[]>([]);
@@ -48,7 +58,6 @@ export default function OutboundPage() {
     fetch("/api/outbound/jobs").then((r) => r.json()).then(setJobs);
   }, [refreshTick]);
 
-  // Auto-refresh every 10s
   useEffect(() => {
     const timer = setInterval(() => setRefreshTick((t) => t + 1), 10_000);
     return () => clearInterval(timer);
@@ -67,12 +76,7 @@ export default function OutboundPage() {
     await fetch("/api/outbound/jobs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        customerId: form.customerId,
-        type: form.type,
-        scheduledAt,
-        context,
-      }),
+      body: JSON.stringify({ customerId: form.customerId, type: form.type, scheduledAt, context }),
     });
 
     setSubmitting(false);
@@ -81,147 +85,144 @@ export default function OutboundPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-950 text-white">
-      <header className="border-b border-gray-800 px-6 py-4 flex items-center gap-4">
-        <a href="/admin/dashboard" className="text-gray-500 hover:text-white text-sm">← Dashboard</a>
-        <h1 className="text-lg font-semibold">Outbound — Llamadas salientes</h1>
+    <div className="p-6 space-y-8 max-w-4xl">
+      {/* Page header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-xl font-semibold text-white">Salientes</h1>
+          <p className="text-xs text-slate-500 mt-0.5">Programa y monitorea llamadas outbound</p>
+        </div>
         <a
           href="/api/admin/export?type=outbound&days=30"
-          className="ml-auto text-sm text-blue-400 hover:text-blue-300"
+          className="flex items-center gap-1.5 text-sm text-indigo-400 hover:text-indigo-300 transition-colors"
         >
-          ↓ CSV
+          <DownloadIcon className="w-3.5 h-3.5" />
+          CSV
         </a>
-      </header>
+      </div>
 
-      <main className="p-6 max-w-4xl mx-auto space-y-8">
-        {/* Schedule form */}
-        <div className="bg-gray-900 border border-gray-800 rounded-xl p-6">
-          <h2 className="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">
-            Programar llamada saliente
-          </h2>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs text-gray-500 mb-1">Cliente</label>
-                <select
-                  className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white"
-                  value={form.customerId}
-                  onChange={(e) => setForm((f) => ({ ...f, customerId: e.target.value }))}
-                  required
-                >
-                  <option value="">Selecciona un cliente</option>
-                  {["SEGUROS", "BANCA", "TELCO"].map((v) => (
-                    <optgroup key={v} label={v}>
-                      {customers.filter((c) => c.vertical === v).map((c) => (
-                        <option key={c.id} value={c.id}>{c.name} ({c.customerId})</option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs text-gray-500 mb-1">Tipo de llamada</label>
-                <select
-                  className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white"
-                  value={form.type}
-                  onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))}
-                >
-                  {Object.entries(JOB_TYPE_LABEL).map(([k, v]) => (
-                    <option key={k} value={k}>{v}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs text-gray-500 mb-1">
-                  Disparar en (segundos desde ahora)
-                </label>
-                <input
-                  type="number"
-                  min={5}
-                  max={3600}
-                  value={form.delaySeconds}
-                  onChange={(e) => setForm((f) => ({ ...f, delaySeconds: parseInt(e.target.value) }))}
-                  className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white"
-                />
-              </div>
-
-              {form.type === "PAYMENT_REMINDER" && (
-                <>
-                  <div>
-                    <label className="block text-xs text-gray-500 mb-1">Monto (opcional)</label>
-                    <input
-                      type="text"
-                      placeholder="$1,500.00"
-                      value={form.amount}
-                      onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}
-                      className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-gray-500 mb-1">Fecha límite (opcional)</label>
-                    <input
-                      type="date"
-                      value={form.dueDate}
-                      onChange={(e) => setForm((f) => ({ ...f, dueDate: e.target.value }))}
-                      className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white"
-                    />
-                  </div>
-                </>
-              )}
+      {/* Schedule form */}
+      <div className="bg-slate-800/50 border border-slate-700/50 rounded-xl p-6">
+        <h2 className="text-sm font-semibold text-slate-300 mb-5">Programar llamada saliente</h2>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className={labelClass}>Cliente</label>
+              <select
+                className={inputClass}
+                value={form.customerId}
+                onChange={(e) => setForm((f) => ({ ...f, customerId: e.target.value }))}
+                required
+              >
+                <option value="">Selecciona un cliente</option>
+                {["SEGUROS", "BANCA", "TELCO"].map((v) => (
+                  <optgroup key={v} label={v}>
+                    {customers.filter((c) => c.vertical === v).map((c) => (
+                      <option key={c.id} value={c.id}>{c.name} ({c.customerId})</option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
             </div>
 
-            <button
-              type="submit"
-              disabled={submitting || !form.customerId}
-              className="bg-blue-600 hover:bg-blue-500 disabled:opacity-40 px-6 py-2 rounded-lg text-sm font-medium transition-colors"
-            >
-              {submitting ? "Programando..." : "Programar llamada"}
-            </button>
-          </form>
-        </div>
+            <div>
+              <label className={labelClass}>Tipo de llamada</label>
+              <select
+                className={inputClass}
+                value={form.type}
+                onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))}
+              >
+                {Object.entries(JOB_TYPE_LABEL).map(([k, v]) => (
+                  <option key={k} value={k}>{v}</option>
+                ))}
+              </select>
+            </div>
 
-        {/* Jobs table */}
-        <div>
-          <h2 className="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">
-            Historial de llamadas salientes
-          </h2>
-          {jobs.length === 0 ? (
-            <p className="text-gray-600 text-sm">Sin llamadas programadas</p>
-          ) : (
-            <div className="rounded-xl border border-gray-800 overflow-hidden">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-900 text-gray-500 text-xs uppercase tracking-wider">
-                  <tr>
-                    <th className="px-4 py-3 text-left">Cliente</th>
-                    <th className="px-4 py-3 text-left">Tipo</th>
-                    <th className="px-4 py-3 text-left">Programada</th>
-                    <th className="px-4 py-3 text-left">Estado</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-800">
-                  {jobs.map((j) => (
-                    <tr key={j.id} className="hover:bg-gray-900/50 transition-colors">
-                      <td className="px-4 py-3 text-white">
-                        {j.customer.name}
-                        <span className="text-gray-500 ml-1 text-xs">({j.customer.vertical})</span>
-                      </td>
-                      <td className="px-4 py-3 text-gray-400">{JOB_TYPE_LABEL[j.type] ?? j.type}</td>
-                      <td className="px-4 py-3 text-gray-400">
-                        {new Date(j.scheduledAt).toLocaleString("es-MX", { dateStyle: "short", timeStyle: "short" })}
-                      </td>
-                      <td className={`px-4 py-3 font-medium ${STATUS_COLOR[j.status] ?? "text-gray-400"}`}>
+            <div>
+              <label className={labelClass}>Disparar en (segundos desde ahora)</label>
+              <input
+                type="number"
+                min={5}
+                max={3600}
+                value={form.delaySeconds}
+                onChange={(e) => setForm((f) => ({ ...f, delaySeconds: parseInt(e.target.value) }))}
+                className={inputClass}
+              />
+            </div>
+
+            {form.type === "PAYMENT_REMINDER" && (
+              <>
+                <div>
+                  <label className={labelClass}>Monto (opcional)</label>
+                  <input
+                    type="text"
+                    placeholder="$1,500.00"
+                    value={form.amount}
+                    onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Fecha límite (opcional)</label>
+                  <input
+                    type="date"
+                    value={form.dueDate}
+                    onChange={(e) => setForm((f) => ({ ...f, dueDate: e.target.value }))}
+                    className={inputClass}
+                  />
+                </div>
+              </>
+            )}
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting || !form.customerId}
+            className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed px-6 py-2.5 rounded-lg text-sm font-medium transition-colors"
+          >
+            {submitting ? "Programando..." : "Programar llamada"}
+          </button>
+        </form>
+      </div>
+
+      {/* Jobs table */}
+      <div>
+        <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-4">Historial</h2>
+        {jobs.length === 0 ? (
+          <p className="text-slate-600 text-sm py-8 text-center">Sin llamadas programadas</p>
+        ) : (
+          <div className="rounded-xl border border-slate-700/50 overflow-hidden">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-800/80">
+                <tr>
+                  {["Cliente", "Vertical", "Tipo", "Programada", "Estado"].map((h) => (
+                    <th key={h} className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-700/50">
+                {jobs.map((j) => (
+                  <tr key={j.id} className="hover:bg-slate-800/40 transition-colors">
+                    <td className="px-4 py-3 text-slate-200 font-medium">{j.customer.name}</td>
+                    <td className="px-4 py-3 text-slate-500 text-xs">{j.customer.vertical}</td>
+                    <td className="px-4 py-3 text-slate-400">{JOB_TYPE_LABEL[j.type] ?? j.type}</td>
+                    <td className="px-4 py-3 text-slate-400 tabular-nums">
+                      {new Date(j.scheduledAt).toLocaleString("es-MX", { dateStyle: "short", timeStyle: "short" })}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className={`px-2 py-0.5 rounded-full text-xs font-medium border ${STATUS_BADGE[j.status] ?? "text-slate-400 border-slate-700"}`}>
                         {j.status}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      </main>
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

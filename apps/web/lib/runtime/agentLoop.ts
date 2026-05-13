@@ -35,7 +35,7 @@ export async function runAgentTurn(params: {
 
   while (continueLoop) {
     const stream = await openai.chat.completions.create({
-      model: process.env.OPENAI_TEXT_MODEL ?? "gpt-4o",
+      model: process.env.OPENAI_TEXT_MODEL ?? "gpt-5.4",
       messages: currentMessages,
       tools: tools.length > 0 ? tools : undefined,
       tool_choice: tools.length > 0 ? "auto" : undefined,

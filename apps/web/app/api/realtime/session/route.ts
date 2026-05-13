@@ -47,23 +47,33 @@ export async function POST(req: NextRequest) {
     parameters,
   }));
 
-  const response = await openai.beta.realtime.sessions.create({
-    model: (process.env.OPENAI_REALTIME_MODEL ?? "gpt-4o-realtime-preview-2024-12-17") as "gpt-4o-realtime-preview-2024-12-17",
-    voice: "alloy",
-    instructions: systemPrompt,
-    tools,
-    tool_choice: "auto",
-    input_audio_transcription: { model: "whisper-1" },
-    turn_detection: {
-      type: "server_vad",
-      threshold: 0.5,
-      prefix_padding_ms: 300,
-      silence_duration_ms: 600,
+  const model = process.env.OPENAI_REALTIME_MODEL ?? "gpt-realtime";
+
+  const response = await openai.realtime.clientSecrets.create({
+    session: {
+      type: "realtime",
+      model,
+      instructions: systemPrompt,
+      tools,
+      tool_choice: "auto",
+      audio: {
+        input: {
+          transcription: { model: "gpt-4o-mini-transcribe" },
+          turn_detection: {
+            type: "server_vad",
+            threshold: 0.5,
+            prefix_padding_ms: 300,
+            silence_duration_ms: 600,
+          },
+        },
+        output: { voice: "marin" },
+      },
     },
   });
 
   return Response.json({
-    client_secret: response.client_secret,
+    client_secret: { value: response.value },
+    model,
     conversationId: conversation.id,
     agentName,
   });
