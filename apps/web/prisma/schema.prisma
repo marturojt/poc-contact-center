@@ -1,0 +1,246 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Enumerations ─────────────────────────────────────────────────────────────
+
+enum Vertical {
+  SEGUROS
+  BANCA
+  TELCO
+}
+
+enum AppointmentStatus {
+  AGENDADA
+  CONFIRMADA
+  REAGENDADA
+  CANCELADA
+  COMPLETADA
+}
+
+enum OutboundJobType {
+  PAYMENT_REMINDER
+  CONFIRMATION
+  NPS
+  SURVEY
+}
+
+enum OutboundJobStatus {
+  PENDING
+  RINGING
+  COMPLETED
+  MISSED
+}
+
+enum ConversationChannel {
+  VOICE
+  TEXT
+}
+
+enum ConversationDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum TurnRole {
+  USER
+  ASSISTANT
+  TOOL
+}
+
+enum EventType {
+  AUTH_PASSED
+  AUTH_FAILED
+  INTENT_DETECTED
+  AGENT_HANDOFF
+  TOOL_CALLED
+  ESCALATED
+  CALL_ENDED
+}
+
+enum ClaimStatus {
+  RECIBIDO
+  EN_REVISION
+  PERITAJE_PROGRAMADO
+  APROBADO
+  RECHAZADO
+  PAGADO
+}
+
+enum ProcedureStatus {
+  SOLICITADO
+  EN_PROCESO
+  REQUIERE_DOCUMENTOS
+  APROBADO
+  RECHAZADO
+  COMPLETADO
+}
+
+// ─── Domain models ────────────────────────────────────────────────────────────
+
+model Customer {
+  id          String   @id @default(cuid())
+  vertical    Vertical
+  customerId  String   @unique
+  name        String
+  dob         DateTime
+  phone       String
+  email       String
+  address     String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  account       Account?
+  policy        Policy?
+  claims        Claim[]
+  procedures    Procedure[]
+  appointments  Appointment[]
+  outboundJobs  OutboundJob[]
+  conversations Conversation[]
+}
+
+model Account {
+  id          String   @id @default(cuid())
+  customerId  String   @unique
+  customer    Customer @relation(fields: [customerId], references: [id])
+  product     String
+  balance     Decimal  @db.Decimal(12, 2)
+  creditLimit Decimal? @db.Decimal(12, 2)
+  cutDate     DateTime?
+  paymentDate DateTime?
+  status      String   @default("ACTIVO")
+  currency    String   @default("MXN")
+  updatedAt   DateTime @updatedAt
+}
+
+model Policy {
+  id            String   @id @default(cuid())
+  customerId    String   @unique
+  customer      Customer @relation(fields: [customerId], references: [id])
+  policyNumber  String   @unique
+  type          String
+  status        String   @default("VIGENTE")
+  premium       Decimal  @db.Decimal(10, 2)
+  startDate     DateTime
+  endDate       DateTime
+  beneficiaries Json     @default("[]")
+  updatedAt     DateTime @updatedAt
+}
+
+model Claim {
+  id            String      @id @default(cuid())
+  customerId    String
+  customer      Customer    @relation(fields: [customerId], references: [id])
+  trackingCode  String      @unique
+  type          String
+  status        ClaimStatus @default(RECIBIDO)
+  description   String
+  statusHistory Json        @default("[]")
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+model Procedure {
+  id            String          @id @default(cuid())
+  customerId    String
+  customer      Customer        @relation(fields: [customerId], references: [id])
+  trackingCode  String          @unique
+  type          String
+  status        ProcedureStatus @default(SOLICITADO)
+  statusHistory Json            @default("[]")
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+}
+
+model AvailableSlot {
+  id           String    @id @default(cuid())
+  vertical     Vertical
+  serviceType  String
+  dateTime     DateTime
+  capacityLeft Int       @default(1)
+  location     String    @default("Virtual")
+
+  appointments Appointment[]
+}
+
+model Appointment {
+  id          String            @id @default(cuid())
+  customerId  String
+  customer    Customer          @relation(fields: [customerId], references: [id])
+  slotId      String
+  slot        AvailableSlot     @relation(fields: [slotId], references: [id])
+  serviceType String
+  status      AppointmentStatus @default(AGENDADA)
+  notes       String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+}
+
+model OutboundJob {
+  id             String            @id @default(cuid())
+  customerId     String
+  customer       Customer          @relation(fields: [customerId], references: [id])
+  type           OutboundJobType
+  context        Json              @default("{}")
+  scheduledAt    DateTime
+  status         OutboundJobStatus @default(PENDING)
+  conversationId String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+}
+
+// ─── Conversation tracking ────────────────────────────────────────────────────
+
+model Conversation {
+  id              String                @id @default(cuid())
+  customerId      String?
+  customer        Customer?             @relation(fields: [customerId], references: [id])
+  vertical        Vertical?
+  channel         ConversationChannel
+  direction       ConversationDirection @default(INBOUND)
+  agentName       String?
+  startedAt       DateTime              @default(now())
+  endedAt         DateTime?
+  durationSec     Int?
+  dispositionCode String?
+  outboundJobId   String?
+
+  turns  ConversationTurn[]
+  events ConversationEvent[]
+  nps    NpsResponse?
+}
+
+model ConversationTurn {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id])
+  role           TurnRole
+  content        String
+  toolName       String?
+  toolArgs       Json?
+  toolResult     Json?
+  ts             DateTime     @default(now())
+}
+
+model ConversationEvent {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id])
+  type           EventType
+  payload        Json         @default("{}")
+  ts             DateTime     @default(now())
+}
+
+model NpsResponse {
+  id             String       @id @default(cuid())
+  conversationId String       @unique
+  conversation   Conversation @relation(fields: [conversationId], references: [id])
+  score          Int
+  comment        String?
+  createdAt      DateTime     @default(now())
+}
