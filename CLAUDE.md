@@ -82,7 +82,7 @@ All agents share `escalate_to_human` and `end_call`. The router always runs firs
 
 ### Voice vs text channels
 
-**Voice**: Browser ↔ OpenAI WebRTC directly. Server only mints an ephemeral token at `POST /api/realtime/session` and executes tool calls at `POST /api/tools/[name]`. Tool results are sent back to the Realtime session via the DataChannel.
+**Voice**: Browser → `POST /api/realtime/session` (server mints `ek_` token) → Browser creates WebRTC offer → `POST /api/realtime/sdp` (server proxies offer to OpenAI, returns SDP answer) → WebRTC established. Tool calls arrive via DataChannel; browser POSTs them to `POST /api/tools/[name]` and sends results back on the DataChannel. The SDP proxy is necessary to prevent browser extension headers (e.g. `openai-beta: realtime=v1`) from reaching OpenAI's GA endpoint.
 
 **Text**: Browser ↔ `POST /api/chat` (SSE). The server runs the full agent loop in `lib/runtime/agentLoop.ts` (streaming Chat Completions + tool-use loop).
 
